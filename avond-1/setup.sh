@@ -74,8 +74,21 @@ if (( LAB >= 3 )); then
 fi
 
 if (( LAB >= 4 )); then
-  stap "Lab 03: Secret db, seed-Job en CronJob rapportage"
-  kubectl apply -f "$DIR/03-job-cronjob/db-secret.yaml" -f "$W/40-cronjob.yaml"
+  stap "Lab 03: Secrets db, api-token en webshop-tls"
+  kubectl apply -f "$DIR/03-job-cronjob/db-secret.yaml"
+  kubectl -n "$NS" create secret generic api-token --from-literal=token=s3cr3t-abc123 \
+    --dry-run=client -o yaml | kubectl apply -f -
+  if ! kubectl -n "$NS" get secret webshop-tls >/dev/null 2>&1; then
+    tmp=$(mktemp -d)
+    openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+      -keyout "$tmp/tls.key" -out "$tmp/tls.crt" -subj "/CN=shop.example.nl" 2>/dev/null
+    kubectl -n "$NS" create secret tls webshop-tls --cert="$tmp/tls.crt" --key="$tmp/tls.key"
+    rm -rf "$tmp"
+  fi
+  kubectl apply -f "$W/10-api.yaml"     # API_TOKEN uit de Secret api-token
+
+  stap "Lab 03: seed-Job en CronJob rapportage"
+  kubectl apply -f "$W/40-cronjob.yaml"
   # De seed-Job faalt zolang er geen database is (die komt in lab 07). Dat is de bedoeling.
   kubectl -n "$NS" get job seed >/dev/null 2>&1 || kubectl apply -f "$W/35-seed-job.yaml"
 fi

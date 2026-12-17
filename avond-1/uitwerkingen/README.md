@@ -7,7 +7,7 @@ Deel deze pas **na de nabespreking** van een lab. Per lab vind je hier de antwoo
 | 00 | [Startopdracht AKS](00-startopdracht-aks.md) |
 | 01 | [Zelf een Pod bouwen](01-yaml-en-pod.md) |
 | 02 | [Deployment, rollout en rollback](02-deployment.md) |
-| 03 | [Job en CronJob](03-job-cronjob.md) |
+| 03 | [Secrets, Job en CronJob](03-job-cronjob.md) |
 | 04 | [Services](04-services.md) |
 | 05 | [Gateway API](05-gateway-api.md) |
 | 06 | [Network policies](06-network-policies.md) |

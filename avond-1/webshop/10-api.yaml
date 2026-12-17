@@ -26,6 +26,12 @@ spec:
         env:
         - name: PODINFO_UI_MESSAGE
           value: "Webshop API"
+        - name: API_TOKEN                # uit lab 03 (kubectl set env --from=secret/api-token --prefix=API_)
+          valueFrom:
+            secretKeyRef:
+              name: api-token
+              key: token
+              optional: true             # pod start ook als de Secret er (nog) niet is
         readinessProbe:
           httpGet:
             path: /readyz

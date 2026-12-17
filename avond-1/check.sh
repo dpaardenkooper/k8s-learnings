@@ -108,8 +108,15 @@ lab02() {
 }
 
 lab03() {
-  kop 03 "Job en CronJob"
+  kop 03 "Secrets, Job en CronJob"
   check "Secret db bestaat" kubectl get secret db -n "$NS"
+  gelijk "Secret db heeft POSTGRES_USER=webshop" "webshop" "$(jp secret db -n $NS -o jsonpath='{.data.POSTGRES_USER}' | base64 -d 2>/dev/null)"
+  gelijk "Secret db heeft POSTGRES_PASSWORD=training-only-123" "training-only-123" "$(jp secret db -n $NS -o jsonpath='{.data.POSTGRES_PASSWORD}' | base64 -d 2>/dev/null)"
+  gelijk "Secret db heeft POSTGRES_DB=webshop" "webshop" "$(jp secret db -n $NS -o jsonpath='{.data.POSTGRES_DB}' | base64 -d 2>/dev/null)"
+  gelijk "Secret api-token heeft sleutel token" "s3cr3t-abc123" "$(jp secret api-token -n $NS -o jsonpath='{.data.token}' | base64 -d 2>/dev/null)"
+  gelijk "Secret webshop-tls is van type kubernetes.io/tls" "kubernetes.io/tls" "$(jp secret webshop-tls -n $NS -o jsonpath='{.type}')"
+  bevat "certificaat in webshop-tls is voor shop.example.nl" "shop.example.nl" "$(jp secret webshop-tls -n $NS -o jsonpath='{.data.tls\.crt}' | base64 -d 2>/dev/null | openssl x509 -noout -subject 2>/dev/null)"
+  bevat "API_TOKEN staat in de API-pods" "s3cr3t-abc123" "$(kubectl exec -n "$NS" deploy/api -- printenv API_TOKEN 2>/dev/null)"
   if jp job seed -n "$NS" >/dev/null; then
     ok "Job seed bestaat"
     gelijk "backoffLimit is 2" "2" "$(jp job seed -n $NS -o jsonpath='{.spec.backoffLimit}')"
