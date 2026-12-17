@@ -1,84 +1,101 @@
-# Lab 01: YAML lezen en een pod starten
+# Lab 01: Zelf een Pod bouwen
 
 | | |
 |---|---|
 | **Tijd** | 10 minuten |
-| **Doel** | Je kunt een YAML-manifest regel voor regel verklaren, laat kubectl YAML voor je genereren en start de Webshop-API als pod |
+| **Doel** | Je schrijft zelf je eerste YAML-manifest, start de Webshop-frontend als pod en onderzoekt hem met `get`, `describe` en `logs` |
 | **CKA-domein** | Workloads & Scheduling, Troubleshooting |
 | **Startsituatie** | Je cluster uit lab 00 met de namespace `webshop`. Achterstand? `./setup.sh 01` |
 
 > **Denkvraag vooraf**
 > Elk Kubernetes-object heeft vier velden op het hoogste niveau. Welke vier? En welk van die vier schrijf je zelf nooit, maar vult Kubernetes voor je in?
 
-## Opdracht 1: YAML laten schrijven en verklaren (4 min)
+## Spiekbriefje: de vorm van een Pod
 
-Laat kubectl een pod-manifest voor de Webshop-API maken, zonder hem aan te maken:
+```yaml
+apiVersion: v1           # welke API-versie
+kind: Pod                # wat voor object (let op: hoofdletter)
+metadata:                # wie is het
+  name: ...
+  namespace: ...
+  labels:                # etiketten: sleutel: waarde
+    ...: ...
+spec:                    # wat wil je
+  containers:            # een lijst, elk item begint met "- "
+  - name: ...
+    image: ...
+    ports:
+    - containerPort: ...   # een getal, geen tekst
+```
+
+YAML-regels: **inspringen met spaties** (nooit tabs), twee spaties per niveau, en alles wat op hetzelfde niveau staat, begint in dezelfde kolom.
+
+## Opdracht 1: Schrijf pod.yaml (4 min)
+
+Maak in de map van dit lab een bestand `pod.yaml` voor een Pod met:
+- naam `frontend`, namespace `webshop`
+- label `app: webshop-frontend`
+- één container met de naam `nginx` en image `nginxinc/nginx-unprivileged:1.27-alpine`
+- containerPort `8080`
 
 ```bash
 cd ~/k8s-learnings/avond-1/01-yaml-en-pod
-kubectl run api --image=ghcr.io/stefanprodan/podinfo:6.16.0 --port=9898 \
-  --labels="app=webshop-api,tier=backend" \
-  --dry-run=client -o yaml > api-pod.yaml
-cat api-pod.yaml
+code pod.yaml          # of: nano pod.yaml
 ```
 
-Bespreek met je buurman per regel wat hij doet. Gebruik daarbij:
+Laat de API-server je bestand controleren voordat je hem echt toepast:
 
 ```bash
-kubectl explain pod
-kubectl explain pod.spec.containers
-kubectl explain pod.spec.containers.ports --recursive | head -20
+kubectl apply -f pod.yaml --dry-run=server
 ```
 
-Beantwoord:
-1. Welke regels kun je weglaten zonder dat er iets verandert? (tip: wat is `{}` of `null`?)
-2. Wat is het verschil tussen `metadata.labels` en een `selector`? Waar zie je straks een selector terug?
-3. Waarom staat er een `-` voor `name: api` onder `containers`?
-
-## Opdracht 2: Pod starten en onderzoeken (3 min)
+## Opdracht 2: Starten en onderzoeken (4 min)
 
 ```bash
-kubectl apply -f api-pod.yaml
-kubectl get pod api -o wide
-kubectl describe pod api      # lees vooral het blok Events onderaan
-kubectl logs api
+kubectl apply -f pod.yaml
+kubectl get pods
+kubectl get pod frontend -o wide        # op welke node? welk IP?
+kubectl describe pod frontend           # lees vooral het blok Events onderaan
+kubectl logs frontend
 ```
 
-Test of de API antwoordt, vanuit een tijdelijke pod in het cluster:
+Test of nginx antwoordt, vanuit een tijdelijke pod in het cluster:
 
 ```bash
-POD_IP=$(kubectl get pod api -o jsonpath='{.status.podIP}')
-kubectl run tmp --rm -it --restart=Never --image=busybox:1.37 -- wget -qO- http://$POD_IP:9898/api/info
+POD_IP=$(kubectl get pod frontend -o jsonpath='{.status.podIP}')
+kubectl run tmp --rm -it --restart=Never --image=busybox:1.36 -- wget -qO- http://$POD_IP:8080
 ```
+
+Kijk daarna nog eens naar `kubectl logs frontend`. Wat is er bijgekomen?
 
 > **Denkvraag:** je gebruikt nu het IP-adres van de pod. Wat gebeurt er met dat adres als de pod opnieuw wordt gemaakt? (Antwoord volgt in lab 04.)
 
-## Opdracht 3: Vind de fouten (3 min)
-
-In [`kapot-pod.yaml`](kapot-pod.yaml) zitten drie fouten. Zoek ze eerst met je ogen, daarna met Kubernetes:
+## Opdracht 3: Opruimen (1 min)
 
 ```bash
-kubectl apply -f kapot-pod.yaml --dry-run=server
+kubectl delete pod frontend
+kubectl get pods
 ```
 
-Herstel het bestand tot `--dry-run=server` geen fouten meer geeft, en start de pod. Ruim hem daarna op: `kubectl delete pod api-test`.
+> **Denkvraag:** de pod is weg en komt niet terug. Waarom niet? Wat heb je nodig om een pod automatisch terug te laten komen? (Antwoord: lab 02.)
 
 <details>
 <summary>Hint 1</summary>
 
-Let op hoofdletters, op het type van een waarde (tekst of getal) en op het aantal spaties.
+Laat kubectl het voorwerk doen en vergelijk met je eigen bestand:
+`kubectl run frontend --image=nginxinc/nginx-unprivileged:1.27-alpine --port=8080 --labels=app=webshop-frontend --dry-run=client -o yaml`
 </details>
 
 <details>
 <summary>Hint 2</summary>
 
-`kubectl explain pod.spec.containers.ports.containerPort` vertelt welk type het veld moet zijn. YAML is hoofdlettergevoelig: kijk naar `kind`.
+Foutmelding `error converting YAML to JSON`? Dan klopt de inspringing niet. `name`, `image` en `ports` onder de container moeten in precies dezelfde kolom beginnen.
 </details>
 
 <details>
 <summary>Hint 3</summary>
 
-De fouten zitten in de regels `kind:`, `containerPort:` en `resources:`. Die laatste staat op de verkeerde diepte (3 spaties in plaats van 4).
+De uitwerking staat in [uitwerkingen/01-yaml-en-pod.md](../uitwerkingen/01-yaml-en-pod.md).
 </details>
 
 ## Controle
@@ -89,13 +106,8 @@ cd ~/k8s-learnings/avond-1 && ./check.sh 01
 
 ## Extra uitdaging
 
-- Start de container die je in lab 00 hebt gebouwd als pod en bekijk de pagina via een tijdelijke pod:
-  ```bash
-  kubectl run mijn-frontend --image=$ACR.azurecr.io/webshop-frontend:v1 --port=8080
-  kubectl run tmp --rm -it --restart=Never --image=busybox:1.37 -- \
-    wget -qO- http://$(kubectl get pod mijn-frontend -o jsonpath='{.status.podIP}'):8080
-  ```
-  Zie je `ImagePullBackOff`? Wat zegt `kubectl describe pod mijn-frontend`? Denk aan `--attach-acr`.
-- Haal de *volledige* YAML op van de draaiende pod met `kubectl get pod api -o yaml`. Welke velden heeft Kubernetes zelf toegevoegd? Wat staat er onder `status`?
+- In [`kapot-pod.yaml`](kapot-pod.yaml) zitten drie fouten. Zoek ze eerst met je ogen, dan met `kubectl apply -f kapot-pod.yaml --dry-run=server`, en herstel ze.
+- Haal de *volledige* YAML op van een draaiende pod met `kubectl get pod <naam> -o yaml`. Welke velden heeft Kubernetes zelf toegevoegd? Wat staat er onder `status`?
+- Start de container die je in lab 00 hebt gebouwd: `kubectl run mijn-frontend --image=$ACR.azurecr.io/webshop-frontend:v1 --port=8080` en bekijk de pagina via een tijdelijke pod. Zie je `ImagePullBackOff`? Wat zegt `kubectl describe pod mijn-frontend`?
 
 [Uitwerking](../uitwerkingen/01-yaml-en-pod.md) (na de nabespreking)

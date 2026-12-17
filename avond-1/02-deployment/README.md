@@ -5,18 +5,12 @@
 | **Tijd** | 15 minuten |
 | **Doel** | Je zet de API om naar een Deployment, ziet self-healing in actie, rolt een nieuwe versie uit en draait een mislukte uitrol terug |
 | **CKA-domein** | Workloads & Scheduling |
-| **Startsituatie** | Namespace `webshop`, eventueel de pod `api` uit lab 01. Achterstand? `./setup.sh 02` |
+| **Startsituatie** | Namespace `webshop`. Achterstand? `./setup.sh 02` |
 
 > **Denkvraag vooraf**
 > Je rolt straks een versie uit met een image-tag die niet bestaat. De Deployment heeft 3 replicas en de standaard `RollingUpdate`-strategie (`maxUnavailable: 25%`, `maxSurge: 25%`). Hoeveel pods van de oude versie blijven er draaien? Blijft de API bereikbaar?
 
 ## Opdracht 1: Deployment maken (5 min)
-
-Verwijder de losse pod uit lab 01:
-
-```bash
-kubectl delete pod api --ignore-not-found
-```
 
 Maak in namespace `webshop` een Deployment met de naam `api`:
 - image `ghcr.io/stefanprodan/podinfo:6.16.0`, containerpoort `9898`

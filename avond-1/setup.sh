@@ -58,7 +58,7 @@ kubectl config set-context --current --namespace="$NS" >/dev/null
 
 if (( LAB >= 3 )); then
   stap "Lab 02: Deployments api en frontend"
-  kubectl -n "$NS" delete pod api --ignore-not-found
+  kubectl -n "$NS" delete pod frontend api --ignore-not-found   # losse pods uit lab 01
   # De selector van een Deployment kun je niet wijzigen. Klopt hij niet, dan opnieuw aanmaken.
   for d in api:webshop-api frontend:webshop-frontend; do
     naam=${d%%:*}; label=${d##*:}
@@ -74,15 +74,10 @@ if (( LAB >= 3 )); then
 fi
 
 if (( LAB >= 4 )); then
-  stap "Lab 03: database, seed-Job en CronJob rapportage"
-  if kubectl -n "$NS" get pvc db-data >/dev/null 2>&1; then
-    echo "Database met PVC bestaat al, die laten we staan."
-  else
-    kubectl apply -f "$DIR/03-job-cronjob/db.yaml"
-  fi
-  wacht_op_deployment db
-  kubectl apply -f "$W/35-seed-job.yaml" -f "$W/40-cronjob.yaml"
-  kubectl -n "$NS" wait --for=condition=complete job/seed --timeout=180s
+  stap "Lab 03: Secret db, seed-Job en CronJob rapportage"
+  kubectl apply -f "$DIR/03-job-cronjob/db-secret.yaml" -f "$W/40-cronjob.yaml"
+  # De seed-Job faalt zolang er geen database is (die komt in lab 07). Dat is de bedoeling.
+  kubectl -n "$NS" get job seed >/dev/null 2>&1 || kubectl apply -f "$W/35-seed-job.yaml"
 fi
 
 if (( LAB >= 5 )); then
@@ -104,12 +99,12 @@ if (( LAB >= 7 )); then
 fi
 
 if (( LAB >= 8 )); then
-  stap "Lab 07: database met PersistentVolumeClaim"
-  if kubectl -n "$NS" get deploy db -o jsonpath='{.spec.template.spec.volumes[0].persistentVolumeClaim.claimName}' 2>/dev/null | grep -q db-data; then
-    echo "Database gebruikt de PVC al."
+  stap "Lab 07: database met PersistentVolumeClaim en gevulde tabel"
+  kubectl apply -f "$W/30-db.yaml"
+  wacht_op_deployment db
+  if [[ "$(kubectl -n "$NS" get job seed -o jsonpath='{.status.succeeded}' 2>/dev/null)" == "1" ]]; then
+    echo "Seed-Job is al geslaagd."
   else
-    kubectl apply -f "$W/30-db.yaml"
-    wacht_op_deployment db
     seed_opnieuw
   fi
 fi

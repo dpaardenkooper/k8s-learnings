@@ -5,7 +5,7 @@
 | **Tijd** | 10 minuten |
 | **Doel** | Je koppelt de frontend aan de API met een ClusterIP-service, debugt een service via endpoints en DNS, en ziet wat een LoadBalancer-service in Azure doet |
 | **CKA-domein** | Services & Networking, Troubleshooting |
-| **Startsituatie** | Deployments `api`, `frontend` en `db`, Service `db`, Job `seed`. Achterstand? `./setup.sh 04` |
+| **Startsituatie** | Deployments `api` en `frontend`, Secret `db`, Job `seed` en CronJob `rapportage`. Achterstand? `./setup.sh 04` |
 
 > **Denkvraag vooraf**
 > Een Service heeft geen eigen proces: hij is een vast IP-adres plus een selector. Hoe weet een Service naar welke pods hij verkeer moet sturen? En wat gebeurt er als de selector van een Service naar een label wijst dat geen enkele pod heeft?
@@ -27,34 +27,39 @@ kubectl get endpointslices -l kubernetes.io/service-name=api
 kubectl get pods -l app=webshop-api -o wide     # vergelijk de IP's
 ```
 
-## Opdracht 2: Service voor de frontend (2 min)
+## Opdracht 2: Testen met een debug-pod (2 min)
 
-Maak een Service `frontend` op poort `80` die doorstuurt naar containerpoort `8080` van de frontend-pods.
-
-Test de hele keten vanuit een tijdelijke pod. Gebruik de **DNS-naam** van de services, niet het IP:
+Test de API vanuit een tijdelijke pod. Gebruik de **DNS-naam** van de Service, niet het IP:
 
 ```bash
-kubectl run tmp --rm -it --restart=Never --image=busybox:1.37 -- sh
+kubectl run tmp --rm -it --restart=Never --image=busybox:1.36 -- sh
 # in de pod:
 nslookup api
-nslookup frontend.webshop.svc.cluster.local
+nslookup api.webshop.svc.cluster.local
 wget -qO- http://api:9898/api/info
-wget -qO- http://frontend/api/info      # frontend stuurt /api/ door naar de API
 exit
 ```
 
-> **Denkvraag:** voer `wget -qO- http://frontend/api/info` een paar keer uit en kijk naar `hostname`. Wie verdeelt de requests over de API-pods?
+> **Denkvraag:** voer `wget -qO- http://api:9898/api/info` een paar keer uit en kijk naar `hostname`. Wie verdeelt de requests over de API-pods?
 
-## Opdracht 3: Kapotte service debuggen (3 min)
+## Opdracht 3: Een Service zonder endpoints (3 min)
 
-Maak met opzet een fout:
+Een collega heeft de Service voor de frontend al gemaakt: [`frontend-service.yaml`](frontend-service.yaml). Pas hem toe en test hem:
 
 ```bash
-kubectl patch svc api -p '{"spec":{"selector":{"app":"webshop-apl"}}}'
-kubectl run tmp --rm -it --restart=Never --image=busybox:1.37 -- wget -qO- -T 3 http://api:9898/api/info
+kubectl apply -f frontend-service.yaml
+kubectl run tmp --rm -it --restart=Never --image=busybox:1.36 -- wget -qO- -T 3 http://frontend/api/info
 ```
 
-Zoek de oorzaak alsof je niet weet wat er is veranderd. Begin bij `kubectl get endpointslices -l kubernetes.io/service-name=api` en `kubectl describe svc api`. Herstel de Service.
+Het werkt niet. Zoek de oorzaak, herstel `frontend-service.yaml` en pas hem opnieuw toe. Begin bij:
+
+```bash
+kubectl get endpointslices -l kubernetes.io/service-name=frontend
+kubectl describe svc frontend
+kubectl get pods --show-labels
+```
+
+Als het werkt, geeft `http://frontend/api/info` de API-informatie terug: de frontend stuurt `/api/` door naar de Service `api`.
 
 ## Opdracht 4: LoadBalancer in Azure (2 min)
 
@@ -81,13 +86,13 @@ Verwijder de LoadBalancer-service weer: `kubectl delete svc frontend-lb`.
 <details>
 <summary>Hint 2</summary>
 
-Lege endpoints betekenen bijna altijd: de selector van de Service past niet bij de labels van de pods. Vergelijk `kubectl get svc api -o jsonpath='{.spec.selector}'` met `kubectl get pods --show-labels`.
+Lege endpoints betekenen bijna altijd: de selector van de Service past niet bij de labels van de pods. Vergelijk `kubectl get svc frontend -o jsonpath='{.spec.selector}'` met `kubectl get pods --show-labels`.
 </details>
 
 <details>
 <summary>Hint 3</summary>
 
-Herstel met `kubectl patch svc api -p '{"spec":{"selector":{"app":"webshop-api"}}}'` of met `kubectl apply -f ../webshop/11-api-service.yaml`.
+Pas in `frontend-service.yaml` de selector aan naar `app: webshop-frontend` en draai `kubectl apply -f frontend-service.yaml`. De eindstand staat in [`../webshop/21-frontend-service.yaml`](../webshop/21-frontend-service.yaml).
 </details>
 
 ## Controle
@@ -98,7 +103,7 @@ cd ~/k8s-learnings/avond-1 && ./check.sh 04
 
 ## Extra uitdaging
 
-- Maak een **headless** service `db-headless` voor de database (`clusterIP: None`). Wat geeft `nslookup db-headless` terug, vergeleken met `nslookup db`? Waarom gebruikt een StatefulSet een headless service?
+- Maak een **headless** service `api-headless` voor de API (`clusterIP: None`). Wat geeft `nslookup api-headless` terug, vergeleken met `nslookup api`? Waarom gebruikt een StatefulSet een headless service?
 - Maak een NodePort-service voor de frontend. Waarom kun je die op AKS niet zomaar vanaf internet bereiken? (tip: `kubectl get nodes -o wide`, kolom EXTERNAL-IP)
 - Waar wordt een Service eigenlijk "uitgevoerd"? Bekijk `kubectl get pods -n kube-system -l k8s-app=cilium`. Op AKS met Cilium is er geen kube-proxy: zoek op wat Cilium daarvoor in de plaats doet.
 

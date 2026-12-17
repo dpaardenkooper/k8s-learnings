@@ -1,42 +1,54 @@
-# Uitwerking lab 01: YAML lezen en een pod starten
+# Uitwerking lab 01: Zelf een Pod bouwen
 
 ## Denkvraag: de vier velden
 
 Elk object heeft `apiVersion`, `kind`, `metadata` en `spec`. Kubernetes voegt zelf `status` toe: dat beschrijft de werkelijke toestand, `spec` de gewenste. Je schrijft `status` nooit zelf.
 
-## Opdracht 1: de gegenereerde YAML verklaard
+## Opdracht 1: pod.yaml
 
 ```yaml
-apiVersion: v1                 # API-groep en versie: Pod zit in de core-groep, versie v1
-kind: Pod                      # soort object
+apiVersion: v1                 # Pod zit in de core-groep, versie v1
+kind: Pod                      # met hoofdletter
 metadata:
-  creationTimestamp: null      # kan weg: vult Kubernetes zelf in
-  labels:                      # sleutel/waarde-paren om objecten te groeperen en te selecteren
-    app: webshop-api
-    tier: backend
-  name: api                    # uniek binnen de namespace
+  name: frontend               # uniek binnen de namespace
+  namespace: webshop
+  labels:                      # etiketten om pods later terug te vinden (Service, Deployment, NetworkPolicy)
+    app: webshop-frontend
 spec:
   containers:                  # een lijst: het streepje begint een nieuw item
-  - image: ghcr.io/stefanprodan/podinfo:6.16.0
-    name: api
+  - name: nginx
+    image: nginxinc/nginx-unprivileged:1.27-alpine
     ports:
-    - containerPort: 9898      # documentatie: op welke poort luistert de container
-    resources: {}              # kan weg: lege map
-  dnsPolicy: ClusterFirst      # standaardwaarde, kan weg
-  restartPolicy: Always        # standaardwaarde, kan weg
-status: {}                     # kan weg: Kubernetes vult status zelf
+    - containerPort: 8080      # een getal; vooral documentatie
 ```
 
-Antwoorden:
-1. Weg kunnen: `creationTimestamp: null`, `resources: {}`, `status: {}`, en de standaardwaarden `dnsPolicy` en `restartPolicy`.
-2. **Labels** zijn etiketten op een object. Een **selector** is een zoekopdracht op labels. Een Service (lab 04), Deployment (lab 02) en NetworkPolicy (lab 06) vinden hun pods via een selector.
-3. `containers` is een **lijst** (een pod kan meerdere containers hebben). Elk item in een YAML-lijst begint met `- `.
+Wat `kubectl run ... --dry-run=client -o yaml` extra genereert en je kunt weglaten: `creationTimestamp: null`, `resources: {}`, `status: {}`, en standaardwaarden zoals `dnsPolicy: ClusterFirst` en `restartPolicy: Always`.
+
+Veelgemaakte fouten:
+
+| Fout | Melding |
+|---|---|
+| Tabs in plaats van spaties | `error converting YAML to JSON: found character that cannot start any token` |
+| `image` één spatie verder dan `name` | `error converting YAML to JSON: mapping values are not allowed` |
+| `kind: pod` | `no matches for kind "pod" in version "v1"` |
+| `containerPort: "8080"` | `cannot unmarshal string into Go struct field ... of type int32` |
+| `- containerPort` zonder streepje | `cannot unmarshal object into ... of type []v1.ContainerPort` |
+
+## Opdracht 2: onderzoeken
+
+- `kubectl get pod frontend -o wide` toont node en pod-IP.
+- `kubectl describe pod frontend` toont in de Events de stappen: `Scheduled`, `Pulling`, `Pulled`, `Created`, `Started`.
+- `kubectl logs frontend` toont na de `wget` een access-logregel van nginx met het IP van de tijdelijke pod.
 
 ## Denkvraag: pod-IP
 
 Een pod-IP is tijdelijk. Wordt de pod opnieuw gemaakt, dan krijgt hij een nieuw IP. Daarom praat je nooit rechtstreeks met een pod-IP, maar via een Service (lab 04).
 
-## Opdracht 3: de drie fouten in kapot-pod.yaml
+## Denkvraag: waarom komt de pod niet terug?
+
+Een losse pod heeft geen *controller* die erop let. Niemand zorgt dat er weer een komt. Een Deployment (lab 02) doet dat wel, via een ReplicaSet.
+
+## Extra: de drie fouten in kapot-pod.yaml
 
 | Regel | Fout | Goed |
 |---|---|---|
@@ -44,9 +56,8 @@ Een pod-IP is tijdelijk. Wordt de pod opnieuw gemaakt, dan krijgt hij een nieuw 
 | `containerPort: "9898"` | Tekst in plaats van een getal | `containerPort: 9898` |
 | `   resources:` | 3 spaties, hoort bij de container (4 spaties) | `    resources:` |
 
-`--dry-run=server` vindt ze één voor één: eerst de YAML-fout (inspringing), daarna de onbekende `kind`, daarna het type van `containerPort`. Leer cursisten dus om na elke fix opnieuw te draaien.
+`--dry-run=server` vindt ze één voor één: eerst de YAML-fout (inspringing), daarna de onbekende `kind`, daarna het type van `containerPort`. Draai na elke fix opnieuw.
 
-## Extra uitdaging
+## Extra: eigen image
 
-- `ImagePullBackOff` bij het eigen image: het cluster heeft geen pull-rechten op de registry. Oplossing: `az aks update -g $RG -n $CLUSTER --attach-acr $ACR`, daarna de pod opnieuw maken.
-- In `kubectl get pod api -o yaml` zie je onder andere `uid`, `resourceVersion`, `nodeName`, `serviceAccountName`, een gemounte token (`kube-api-access-...`), `tolerations` voor `not-ready` en `unreachable`, en onder `status` de `podIP`, `conditions` en `containerStatuses`.
+`ImagePullBackOff` bij het eigen image betekent dat het cluster geen pull-rechten op de registry heeft. Oplossing: `az aks update -g $RG -n $CLUSTER --attach-acr $ACR` en de pod opnieuw maken.

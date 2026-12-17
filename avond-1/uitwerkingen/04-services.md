@@ -10,23 +10,23 @@ Wijst de selector naar een label dat geen pod heeft, dan is de Service er wel (m
 
 ```bash
 kubectl expose deployment api --port=9898 --target-port=9898
-kubectl expose deployment frontend --port=80 --target-port=8080
 ```
 
-Of declaratief: [`../webshop/11-api-service.yaml`](../webshop/11-api-service.yaml) en [`../webshop/21-frontend-service.yaml`](../webshop/21-frontend-service.yaml).
+Of declaratief: [`../webshop/11-api-service.yaml`](../webshop/11-api-service.yaml).
 
 ## Denkvraag: wie verdeelt de requests?
 
-De Service, uitgevoerd door Cilium op de node van de client. Er zit geen aparte load balancer-pod tussen. De verdeling is per **verbinding**, niet per request. nginx houdt soms verbindingen open (keep-alive), waardoor je vaak dezelfde `hostname` ziet.
+De Service, uitgevoerd door Cilium op de node van de client. Er zit geen aparte load balancer-pod tussen. De verdeling is per **verbinding**, niet per request.
 
-## Opdracht 3: kapotte selector debuggen
+## Opdracht 3: Service zonder endpoints
 
 ```bash
-kubectl get endpointslices -l kubernetes.io/service-name=api   # ENDPOINTS: <unset>
-kubectl describe svc api                                       # Selector: app=webshop-apl
-kubectl get pods --show-labels                                 # app=webshop-api
-kubectl patch svc api -p '{"spec":{"selector":{"app":"webshop-api"}}}'
+kubectl get endpointslices -l kubernetes.io/service-name=frontend   # ENDPOINTS: <unset>
+kubectl describe svc frontend                                       # Selector: app=frontend
+kubectl get pods --show-labels                                      # app=webshop-frontend
 ```
+
+De selector `app: frontend` past op geen enkele pod. Verander hem in `frontend-service.yaml` naar `app: webshop-frontend` en pas opnieuw toe. Eindstand: [`../webshop/21-frontend-service.yaml`](../webshop/21-frontend-service.yaml).
 
 Vaste volgorde voor Service-problemen: **endpoints leeg? dan selector. Endpoints gevuld maar geen antwoord? dan targetPort of de applicatie zelf.**
 
@@ -36,6 +36,6 @@ Elke Service van het type LoadBalancer krijgt in Azure een eigen publiek IP en e
 
 ## Extra uitdaging
 
-- Headless service (`clusterIP: None`): `nslookup db-headless` geeft de **pod-IP's** terug in plaats van één ClusterIP. Een StatefulSet gebruikt dat om elke pod een vaste DNS-naam te geven (`db-0.db-headless`), zodat bijvoorbeeld een database-replica precies de primary kan vinden.
+- Headless service (`clusterIP: None`): `nslookup api-headless` geeft de **pod-IP's** terug in plaats van één ClusterIP. Een StatefulSet gebruikt dat om elke pod een vaste DNS-naam te geven (`db-0.db-headless`), zodat bijvoorbeeld een database-replica precies de primary kan vinden.
 - NodePort op AKS: de nodes hebben geen publiek IP (EXTERNAL-IP is `<none>`) en zitten achter een NSG. NodePort is vooral nuttig op eigen hardware of als bouwsteen onder een LoadBalancer.
 - Op AKS met Cilium is er geen `kube-proxy`. Cilium vervangt het met eBPF-programma's in de kernel (*kube-proxy replacement*).

@@ -5,7 +5,7 @@ Deel deze pas **na de nabespreking** van een lab. Per lab vind je hier de antwoo
 | Lab | Uitwerking |
 |---|---|
 | 00 | [Startopdracht AKS](00-startopdracht-aks.md) |
-| 01 | [YAML lezen en een pod starten](01-yaml-en-pod.md) |
+| 01 | [Zelf een Pod bouwen](01-yaml-en-pod.md) |
 | 02 | [Deployment, rollout en rollback](02-deployment.md) |
 | 03 | [Job en CronJob](03-job-cronjob.md) |
 | 04 | [Services](04-services.md) |

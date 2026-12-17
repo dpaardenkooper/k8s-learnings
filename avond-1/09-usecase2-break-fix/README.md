@@ -68,6 +68,7 @@ De vier fouten zitten in vier verschillende bestanden: een Service die geen pods
 - Database `Pending`? `kubectl describe pvc db-data` en `kubectl get storageclass`
 - Service zonder endpoints? Vergelijk `spec.selector` met `kubectl get pods --show-labels`
 - Endpoints er wel, maar geen antwoord? Vergelijk `targetPort` met `containerPort`
+- Job `seed` op `Failed`? Hij geeft na 3 pogingen op als de database er niet is. Herstel eerst de database, dan `kubectl delete job seed -n webshop-uc2` en `kubectl apply -f 35-seed-job.yaml`
 - Frontend werkt, maar "API niet bereikbaar"? Test vanuit een frontend-pod: `kubectl exec deploy/frontend -- wget -qO- -T 3 http://api:9898/api/info` en kijk naar de NetworkPolicies
 </details>
 
@@ -76,7 +77,7 @@ De vier fouten zitten in vier verschillende bestanden: een Service die geen pods
 
 - `10-api.yaml`: de Service selecteert ook op `tier: api`, maar de pods hebben `tier: backend`
 - `20-frontend.yaml`: `targetPort: 80`, maar nginx-unprivileged luistert op 8080
-- `30-db.yaml`: StorageClass `managed-premium-ssd` bestaat niet op AKS. Let op: `storageClassName` van een PVC kun je niet wijzigen. Schaal de Deployment `db` naar 0 (anders blijft de PVC op `Terminating` staan), verwijder de PVC en pas het bestand opnieuw toe
+- `30-db.yaml`: StorageClass `premium-fast` bestaat niet op AKS (wel bijvoorbeeld `managed-csi` of `managed-csi-premium`). Let op: `storageClassName` van een PVC kun je niet wijzigen. Schaal de Deployment `db` naar 0 (anders blijft de PVC op `Terminating` staan), verwijder de PVC en pas het bestand opnieuw toe
 - `60-networkpolicy.yaml`: `api-from-frontend` staat poort 8080 toe in plaats van 9898
 </details>
 

@@ -18,7 +18,7 @@ metadata:
 spec:
   accessModes:
   - ReadWriteOnce
-  storageClassName: managed-premium-ssd
+  storageClassName: premium-fast
   resources:
     requests:
       storage: 5Gi

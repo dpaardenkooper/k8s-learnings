@@ -7,7 +7,7 @@
 | Tijd | Blok | Lab | Duur |
 |---|---|---|---|
 | 0:00 - 0:25 | Startopdracht | [00 Bouw je eigen AKS-cluster](00-startopdracht-aks/) | 25 min |
-| 0:25 - 1:15 | Blok 1: YAML en workloads | [01 YAML lezen en een pod starten](01-yaml-en-pod/) | 10 min |
+| 0:25 - 1:15 | Blok 1: YAML en workloads | [01 Zelf een Pod bouwen](01-yaml-en-pod/) | 10 min |
 | | | [02 Van pod naar Deployment, rollout en rollback](02-deployment/) | 15 min |
 | | | [03 Job en CronJob](03-job-cronjob/) | 10 min |
 | 1:15 - 2:05 | Blok 2: Services, exposure en netwerk | [04 Services](04-services/) | 10 min |

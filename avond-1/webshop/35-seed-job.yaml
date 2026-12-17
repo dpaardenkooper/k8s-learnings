@@ -5,7 +5,7 @@ metadata:
   name: seed
   namespace: webshop
 spec:
-  backoffLimit: 4                 # maximaal 4 nieuwe pogingen bij een fout
+  backoffLimit: 2                 # maximaal 2 nieuwe pogingen bij een fout
   ttlSecondsAfterFinished: 3600   # Job en pod na een uur automatisch opruimen
   template:
     metadata:
@@ -29,7 +29,8 @@ spec:
         command: ["sh", "-c"]
         args:
         - |
-          until pg_isready -h db -U "$POSTGRES_USER"; do echo "wacht op database..."; sleep 2; done
+          # maximaal 30 seconden wachten op de database, daarna faalt de pod (en probeert de Job opnieuw)
+          for i in $(seq 1 15); do pg_isready -h db -U "$POSTGRES_USER" && break; echo "wacht op database..."; sleep 2; done
           psql -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 <<'SQL'
           CREATE TABLE IF NOT EXISTS bestellingen (
             id         serial PRIMARY KEY,

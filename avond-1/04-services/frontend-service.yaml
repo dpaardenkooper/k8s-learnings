@@ -1,0 +1,15 @@
+# Service voor de frontend, aangeleverd door een collega.
+# Hij is toegepast, maar de website doet het niet. Waarom?
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: webshop
+spec:
+  type: ClusterIP
+  selector:
+    app: frontend
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080

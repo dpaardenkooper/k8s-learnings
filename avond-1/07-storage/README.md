@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Tijd** | 15 minuten |
-| **Doel** | Je ervaart waarom een `emptyDir` geen opslag voor een database is, en geeft PostgreSQL een PersistentVolumeClaim op een Azure Disk |
+| **Doel** | Je geeft PostgreSQL een PersistentVolumeClaim op een Azure Disk, vult de database en bewijst dat de data een herstart overleeft |
 | **CKA-domein** | Storage |
-| **Startsituatie** | De Webshop met database (emptyDir), seed-Job en NetworkPolicies. Achterstand? `./setup.sh 07` |
+| **Startsituatie** | De Webshop zonder database, met de Secret `db`, de (gefaalde) seed-Job en NetworkPolicies. Achterstand? `./setup.sh 07` |
 
 ## Achtergrond in het kort
 
@@ -16,25 +16,9 @@
 | `PersistentVolume` (PV) | Het echte stuk opslag, gekoppeld aan de PVC | De CSI-driver, automatisch (*dynamic provisioning*) |
 
 > **Denkvraag vooraf**
-> De database draait nu met een `emptyDir`. Wat gebeurt er met de 25 bestellingen als de db-pod wordt verwijderd? En als alleen de *container* herstart (bijvoorbeeld door een crash), maar de pod blijft bestaan?
+> Waarom kun je de data van een database niet gewoon in de container zelf (of in een `emptyDir`) bewaren? En de StorageClass `managed-csi` heeft `volumeBindingMode: WaitForFirstConsumer`: wat verwacht je dat je PVC doet als er nog geen pod is die hem gebruikt?
 
-## Opdracht 1: Data kwijt (3 min)
-
-Tel de bestellingen. `kubectl exec` gaat niet via het netwerk, dus de NetworkPolicy uit lab 06 houdt je niet tegen:
-
-```bash
-kubectl exec deploy/db -- psql -U webshop -d webshop -c "SELECT count(*) FROM bestellingen;"
-```
-
-Verwijder de db-pod. De Deployment maakt direct een nieuwe:
-
-```bash
-kubectl delete pod -l app=webshop-db
-kubectl wait --for=condition=Ready pod -l app=webshop-db --timeout=90s
-kubectl exec deploy/db -- psql -U webshop -d webshop -c "SELECT count(*) FROM bestellingen;"
-```
-
-## Opdracht 2: StorageClasses bekijken (2 min)
+## Opdracht 1: StorageClasses bekijken (2 min)
 
 ```bash
 kubectl get storageclass
@@ -43,10 +27,10 @@ kubectl describe storageclass managed-csi
 
 Zoek op:
 1. Welke **provisioner** (CSI-driver) maakt de disks?
-2. Wat is de **reclaimPolicy**, en wat betekent dat als je de PVC verwijdert?
+2. Wat is de **reclaimPolicy** (`Delete`), en wat betekent dat als je de PVC verwijdert?
 3. Wat betekent **volumeBindingMode: WaitForFirstConsumer**?
 
-## Opdracht 3: PVC maken en koppelen (6 min)
+## Opdracht 2: PVC maken (3 min)
 
 Maak in namespace `webshop` een PersistentVolumeClaim `db-data`:
 - StorageClass `managed-csi`
@@ -55,42 +39,53 @@ Maak in namespace `webshop` een PersistentVolumeClaim `db-data`:
 
 ```bash
 cd ~/k8s-learnings/avond-1/07-storage
-vi pvc.yaml
+code pvc.yaml          # of: nano pvc.yaml
 kubectl apply -f pvc.yaml
 kubectl get pvc db-data
+kubectl describe pvc db-data
 ```
 
-> **Denkvraag:** de PVC blijft op `Pending` staan. Is dat een fout? (kijk naar je antwoord bij opdracht 2, vraag 3, en naar `kubectl describe pvc db-data`)
+Klopt de status met je antwoord op de denkvraag?
 
-Pas de Deployment `db` aan zodat het volume `data` de PVC gebruikt in plaats van de `emptyDir`:
+## Opdracht 3: De database starten (3 min)
 
-```bash
-kubectl edit deployment db
-# vervang:   emptyDir: {}
-# door:      persistentVolumeClaim:
-#              claimName: db-data
-```
-
-Volg wat er gebeurt:
+De Deployment en Service voor PostgreSQL staan klaar in [`db.yaml`](db.yaml). Lees eerst hoe het volume `data` aan de PVC gekoppeld wordt, en pas hem dan toe:
 
 ```bash
+kubectl apply -f db.yaml
 kubectl get pvc,pv
-kubectl get pods -l app=webshop-db -w      # Ctrl+C als hij Running is
+kubectl get pods -l app=webshop-db -w      # Ctrl+C als hij Running en 1/1 is
 kubectl describe pod -l app=webshop-db | grep -A5 -i volumes
 ```
 
-## Opdracht 4: Bewijzen dat de data blijft (4 min)
+## Opdracht 4: De database vullen (3 min)
 
-Vul de database opnieuw. Een Job die klaar is, kun je niet nog een keer starten, dus verwijder je hem eerst:
+Nu de database er is, draai je de echte seed-Job. Een Job die klaar is (ook als hij gefaald is), kun je niet nog een keer starten, dus verwijder je de oude eerst:
 
 ```bash
 kubectl delete job seed --ignore-not-found
 kubectl apply -f ../webshop/35-seed-job.yaml
 kubectl wait --for=condition=complete job/seed --timeout=120s
-kubectl exec deploy/db -- psql -U webshop -d webshop -c "SELECT count(*) FROM bestellingen;"
+kubectl logs job/seed
 ```
 
-Verwijder de db-pod nog een keer en tel opnieuw. Op welke node draait de nieuwe pod? Is dat dezelfde node als eerst?
+Werkt de rapportage nu ook? (De NetworkPolicy `db-from-batch` uit lab 06 laat pods met `tier: batch` toe.)
+
+```bash
+kubectl create job rapportage-db --from=cronjob/rapportage
+kubectl logs job/rapportage-db -f
+```
+
+## Opdracht 5: Bewijzen dat de data blijft (4 min)
+
+Tel de bestellingen. `kubectl exec` gaat niet via het netwerk, dus NetworkPolicies houden je hier niet tegen:
+
+```bash
+kubectl exec deploy/db -- psql -U webshop -d webshop -c "SELECT count(*) FROM bestellingen;"
+kubectl get pod -l app=webshop-db -o wide
+```
+
+Verwijder de db-pod. De Deployment maakt direct een nieuwe, en de disk verhuist mee:
 
 ```bash
 kubectl delete pod -l app=webshop-db
@@ -104,7 +99,7 @@ Bekijk de disk in Azure:
 ```bash
 NODE_RG=$(az aks show -g $RG -n $CLUSTER --query nodeResourceGroup -o tsv)
 az disk list -g $NODE_RG -o table
-kubectl get pv -o custom-columns=PV:.metadata.name,DISK:.spec.csi.volumeHandle
+kubectl get pv -o custom-columns=PV:.metadata.name,RECLAIM:.spec.persistentVolumeReclaimPolicy,DISK:.spec.csi.volumeHandle
 ```
 
 <details>
@@ -122,7 +117,7 @@ Bij `WaitForFirstConsumer` maakt Azure pas een disk als er een pod is die de PVC
 <details>
 <summary>Hint 3</summary>
 
-De eindstand staat in [`../webshop/30-db.yaml`](../webshop/30-db.yaml). `kubectl apply -f ../webshop/30-db.yaml` maakt de PVC en past de Deployment in één keer aan.
+De eindstand staat in [`../webshop/30-db.yaml`](../webshop/30-db.yaml). `kubectl apply -f ../webshop/30-db.yaml` maakt de Secret, de PVC, de Deployment en de Service in één keer.
 </details>
 
 ## Controle

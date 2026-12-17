@@ -1,17 +1,6 @@
-# PostgreSQL voor de Webshop, VOORLOPIGE versie.
-# Let op: de data staat in een emptyDir. Die verdwijnt zodra de pod verdwijnt.
-# In lab 07 (storage) maak je hier een versie met een PersistentVolumeClaim van.
-apiVersion: v1
-kind: Secret
-metadata:
-  name: db
-  namespace: webshop
-type: Opaque
-stringData:
-  POSTGRES_USER: webshop
-  POSTGRES_PASSWORD: training-only-123   # alleen voor de training, in avond 4 doen we dit beter
-  POSTGRES_DB: webshop
----
+# PostgreSQL voor de Webshop: Deployment en Service.
+# Deze Deployment verwacht een PersistentVolumeClaim met de naam "db-data".
+# Die maak je zelf in opdracht 2 (pvc.yaml). Zonder PVC blijft de pod Pending.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -22,7 +11,7 @@ metadata:
 spec:
   replicas: 1
   strategy:
-    type: Recreate
+    type: Recreate          # een RWO-disk kan maar aan één node tegelijk hangen
   selector:
     matchLabels:
       app: webshop-db
@@ -56,7 +45,8 @@ spec:
             memory: 256Mi
       volumes:
       - name: data
-        emptyDir: {}          # tijdelijk: leeft en sterft met de pod
+        persistentVolumeClaim:
+          claimName: db-data
 ---
 apiVersion: v1
 kind: Service

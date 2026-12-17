@@ -36,7 +36,7 @@ aantal_endpoints() {
 # Draait een kortlevende pod en geeft 0 terug als hij de URL kan ophalen.
 pod_wget() {
   local ns=$1 url=$2 naam="check-$RANDOM"
-  kubectl run "$naam" -n "$ns" --rm -i --restart=Never --quiet --image=busybox:1.37 \
+  kubectl run "$naam" -n "$ns" --rm -i --restart=Never --quiet --image=busybox:1.36 \
     --labels="app=check-sh" -- wget -qO- -T 3 "$url" >/dev/null 2>&1
 }
 
@@ -61,19 +61,26 @@ lab00() {
 }
 
 lab01() {
-  kop 01 "YAML lezen en een pod starten"
-  if kubectl apply --dry-run=server -f "$DIR/01-yaml-en-pod/kapot-pod.yaml" >/dev/null 2>&1; then
-    ok "kapot-pod.yaml is hersteld (dry-run=server slaagt)"
+  kop 01 "Zelf een Pod bouwen"
+  local f="$DIR/01-yaml-en-pod/pod.yaml"
+  if [[ ! -f "$f" ]]; then nok "01-yaml-en-pod/pod.yaml bestaat"; return; fi
+  ok "01-yaml-en-pod/pod.yaml bestaat"
+  if kubectl apply --dry-run=server -f "$f" >/dev/null 2>&1; then
+    ok "pod.yaml wordt geaccepteerd door de API-server"
   else
-    nok "kapot-pod.yaml geeft nog fouten: kubectl apply --dry-run=server -f 01-yaml-en-pod/kapot-pod.yaml"
+    nok "pod.yaml wordt geaccepteerd door de API-server (kubectl apply -f pod.yaml --dry-run=server)"; return
   fi
-  if jp pod api -n "$NS" >/dev/null; then
-    gelijk "pod api heeft label app=webshop-api" "webshop-api" "$(jp pod api -n $NS -o jsonpath='{.metadata.labels.app}')"
-    gelijk "pod api is Running" "Running" "$(jp pod api -n $NS -o jsonpath='{.status.phase}')"
-  elif jp deploy api -n "$NS" >/dev/null; then
-    ok "pod api is al vervangen door de Deployment uit lab 02"
+  veld() { kubectl create --dry-run=client -f "$f" -o jsonpath="$1" 2>/dev/null; }
+  gelijk "kind is Pod" "Pod" "$(veld '{.kind}')"
+  gelijk "naam is frontend" "frontend" "$(veld '{.metadata.name}')"
+  gelijk "namespace is $NS" "$NS" "$(veld '{.metadata.namespace}')"
+  gelijk "label app=webshop-frontend" "webshop-frontend" "$(veld '{.metadata.labels.app}')"
+  gelijk "image is nginx-unprivileged 1.27-alpine" "nginxinc/nginx-unprivileged:1.27-alpine" "$(veld '{.spec.containers[0].image}')"
+  gelijk "containerPort is 8080" "8080" "$(veld '{.spec.containers[0].ports[0].containerPort}')"
+  if kubectl apply --dry-run=server -f "$DIR/01-yaml-en-pod/kapot-pod.yaml" >/dev/null 2>&1; then
+    ok "extra: kapot-pod.yaml is hersteld"
   else
-    nok "pod api bestaat (kubectl apply -f 01-yaml-en-pod/api-pod.yaml)"
+    letop "extra: kapot-pod.yaml bevat nog fouten (niet verplicht)"
   fi
 }
 
@@ -102,25 +109,33 @@ lab02() {
 
 lab03() {
   kop 03 "Job en CronJob"
-  gelijk "database draait" "1" "$(jp deploy db -n $NS -o jsonpath='{.status.readyReplicas}')"
+  check "Secret db bestaat" kubectl get secret db -n "$NS"
   if jp job seed -n "$NS" >/dev/null; then
-    gelijk "Job seed is afgerond" "True" "$(jp job seed -n $NS -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}')"
+    ok "Job seed bestaat"
+    gelijk "backoffLimit is 2" "2" "$(jp job seed -n $NS -o jsonpath='{.spec.backoffLimit}')"
     gelijk "seed-pods hebben label tier=batch" "batch" "$(jp job seed -n $NS -o jsonpath='{.spec.template.metadata.labels.tier}')"
+    bevat "seed-pods laden de Secret db (envFrom)" "db" "$(jp job seed -n $NS -o jsonpath='{.spec.template.spec.containers[0].envFrom[*].secretRef.name}')"
+    if [[ "$(jp job seed -n $NS -o jsonpath='{.status.succeeded}')" == "1" ]]; then
+      ok "Job seed is geslaagd (de database bestaat dus al)"
+    elif [[ "$(jp job seed -n $NS -o jsonpath='{.status.conditions[?(@.type=="Failed")].status}')" == "True" ]]; then
+      ok "Job seed is gefaald zoals verwacht: $(jp job seed -n $NS -o jsonpath='{.status.conditions[?(@.type=="Failed")].reason}')"
+    else
+      letop "Job seed is nog bezig (kubectl get pods -l job-name=seed -w)"
+    fi
   else
     letop "Job seed bestaat niet (meer). Na een uur ruimt ttlSecondsAfterFinished hem op; anders: maak hem aan"
   fi
-  local n
-  n=$(kubectl exec -n "$NS" deploy/db -- psql -U webshop -d webshop -tAc "SELECT count(*) FROM bestellingen" 2>/dev/null)
-  (( ${n:-0} > 0 )) && ok "tabel bestellingen heeft $n rijen" || nok "tabel bestellingen bestaat en is gevuld"
   if ! jp cronjob rapportage -n "$NS" >/dev/null; then nok "CronJob rapportage bestaat"; return; fi
   ok "CronJob rapportage bestaat"
   gelijk "schedule is 0 2 * * *" "0 2 * * *" "$(jp cronjob rapportage -n $NS -o jsonpath='{.spec.schedule}')"
-  gelijk "timeZone is Europe/Amsterdam" "Europe/Amsterdam" "$(jp cronjob rapportage -n $NS -o jsonpath='{.spec.timeZone}')"
   gelijk "concurrencyPolicy is Forbid" "Forbid" "$(jp cronjob rapportage -n $NS -o jsonpath='{.spec.concurrencyPolicy}')"
   gelijk "rapportage-pods hebben label tier=batch" "batch" "$(jp cronjob rapportage -n $NS -o jsonpath='{.spec.jobTemplate.spec.template.metadata.labels.tier}')"
+  local tz
+  tz=$(jp cronjob rapportage -n "$NS" -o jsonpath='{.spec.timeZone}')
+  [[ "$tz" == "Europe/Amsterdam" ]] && ok "timeZone is Europe/Amsterdam" || letop "geen timeZone Europe/Amsterdam: de rapportage draait om 02:00 UTC (optioneel)"
   local handmatig
-  handmatig=$(kubectl get jobs -n "$NS" -o jsonpath='{range .items[?(@.metadata.annotations.cronjob\.kubernetes\.io/instantiate=="manual")]}{.status.succeeded}{"\n"}{end}' 2>/dev/null | grep -c '^1' || true)
-  (( handmatig > 0 )) && ok "een handmatig gestarte rapportage is geslaagd" || nok "een handmatig gestarte rapportage is geslaagd (kubectl create job rapportage-test --from=cronjob/rapportage)"
+  handmatig=$(kubectl get jobs -n "$NS" -o jsonpath='{range .items[?(@.metadata.annotations.cronjob\.kubernetes\.io/instantiate=="manual")]}{.metadata.name}{"\n"}{end}' 2>/dev/null | grep -c . || true)
+  (( handmatig > 0 )) && ok "de rapportage is handmatig gestart" || nok "de rapportage is handmatig gestart (kubectl create job rapportage-test --from=cronjob/rapportage)"
 }
 
 lab04() {
@@ -129,6 +144,7 @@ lab04() {
   gelijk "Service api luistert op 9898" "9898" "$(jp svc api -n $NS -o jsonpath='{.spec.ports[0].port}')"
   local e
   e=$(aantal_endpoints "$NS" api); (( e > 0 )) && ok "Service api heeft $e endpoints" || nok "Service api heeft endpoints (klopt de selector?)"
+  gelijk "Service frontend selecteert app=webshop-frontend" "webshop-frontend" "$(jp svc frontend -n $NS -o jsonpath='{.spec.selector.app}')"
   gelijk "Service frontend luistert op 80" "80" "$(jp svc frontend -n $NS -o jsonpath='{.spec.ports[0].port}')"
   gelijk "Service frontend stuurt naar poort 8080" "8080" "$(jp svc frontend -n $NS -o jsonpath='{.spec.ports[0].targetPort}')"
   e=$(aantal_endpoints "$NS" frontend); (( e > 0 )) && ok "Service frontend heeft $e endpoints" || nok "Service frontend heeft endpoints"
@@ -175,9 +191,10 @@ lab07() {
   gelijk "PVC db-data gebruikt StorageClass managed-csi" "managed-csi" "$(jp pvc db-data -n $NS -o jsonpath='{.spec.storageClassName}')"
   gelijk "PVC db-data is ReadWriteOnce" "ReadWriteOnce" "$(jp pvc db-data -n $NS -o jsonpath='{.spec.accessModes[0]}')"
   bevat "Deployment db gebruikt de PVC" "db-data" "$(jp deploy db -n $NS -o jsonpath='{.spec.template.spec.volumes[*].persistentVolumeClaim.claimName}')"
+  gelijk "database draait" "1" "$(jp deploy db -n $NS -o jsonpath='{.status.readyReplicas}')"
   local n
   n=$(kubectl exec -n "$NS" deploy/db -- psql -U webshop -d webshop -tAc "SELECT count(*) FROM bestellingen" 2>/dev/null)
-  (( ${n:-0} > 0 )) && ok "database heeft $n bestellingen" || nok "database heeft bestellingen (draai de seed-Job opnieuw)"
+  (( ${n:-0} > 0 )) && ok "database heeft $n bestellingen" || nok "database heeft bestellingen (draai de seed-Job opnieuw, opdracht 4)"
 }
 
 lab08() {

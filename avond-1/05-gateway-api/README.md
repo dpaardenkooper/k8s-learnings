@@ -5,7 +5,7 @@
 | **Tijd** | 15 minuten |
 | **Doel** | Je installeert een Gateway-controller met Helm en brengt de Webshop via één publiek IP naar buiten met een Gateway en een HTTPRoute |
 | **CKA-domein** | Services & Networking (Gateway API en Ingress), Cluster Architecture (Helm) |
-| **Startsituatie** | De Webshop met Services `api`, `frontend` en `db`. Achterstand? `./setup.sh 05` |
+| **Startsituatie** | De Webshop met Services `api` en `frontend`. Achterstand? `./setup.sh 05` |
 
 ## Achtergrond in het kort
 

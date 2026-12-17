@@ -21,20 +21,19 @@ seed / rapportage (tier: batch) --> db:5432
 ```
 
 > **Denkvraag vooraf**
-> Je past straks als eerste een policy `default-deny-ingress` toe met `podSelector: {}`. Wat werkt er daarna nog: de website via de Gateway, de API vanuit de frontend, de rapportage naar de database? En werkt DNS nog?
+> Je past straks als eerste een policy `default-deny-ingress` toe met `podSelector: {}`. Wat werkt er daarna nog: de website via de Gateway, de API vanuit de frontend, de debug-pod naar de API? En werkt DNS nog?
 
 ## Opdracht 1: Nulmeting (1 min)
 
 Start een debug-pod die blijft draaien, en kijk wat hij nu allemaal mag:
 
 ```bash
-kubectl run debug --image=busybox:1.37 -- sleep 3600
+kubectl run debug --image=busybox:1.36 -- sleep 3600
 kubectl wait --for=condition=Ready pod/debug
 kubectl exec debug -- wget -qO- -T 3 http://api:9898/api/info | head -3
-kubectl exec debug -- nc -zv -w 3 db 5432
 ```
 
-Een willekeurige pod kan bij de API én bij de database. Dat willen we niet.
+Een willekeurige pod kan zomaar bij de API. Dat willen we niet: alleen de frontend hoeft de API te bereiken.
 
 ## Opdracht 2: Alles dicht (2 min)
 
@@ -54,16 +53,13 @@ Maak drie NetworkPolicies in namespace `webshop`:
 
 1. `frontend-from-gateway`: pods met `app: webshop-frontend` accepteren verkeer op poort `8080`, alleen uit de namespace `envoy-gateway-system`
 2. `api-from-frontend`: pods met `app: webshop-api` accepteren verkeer op poort `9898`, alleen van pods met `app: webshop-frontend`
-3. `db-from-batch`: pods met `app: webshop-db` accepteren verkeer op poort `5432`, alleen van pods met `tier: batch`
+3. `db-from-batch`: pods met `app: webshop-db` accepteren verkeer op poort `5432`, alleen van pods met `tier: batch`. De database komt pas in lab 07, maar de policy zet je nu alvast klaar: een policy mag bestaan voordat de pods er zijn
 
 Test na elke policy:
 
 ```bash
 curl -s http://$GW/api/info | head -3                                   # moet werken
-kubectl exec debug -- wget -qO- -T 3 http://api:9898/api/info           # moet falen
-kubectl exec debug -- nc -zv -w 3 db 5432                               # moet falen
-kubectl create job rapportage-netpol --from=cronjob/rapportage
-kubectl logs job/rapportage-netpol -f                                   # moet werken
+kubectl exec debug -- wget -qO- -T 3 http://api:9898/api/info           # moet na 3 seconden timeouten
 ```
 
 > **Denkvraag:** de debug-pod mag niet bij de API. Welk ene commando geeft de debug-pod toch toegang, zonder dat je een policy aanpast? Wat zegt dat over NetworkPolicies op basis van labels? (In avond 4 komen we hierop terug.)
