@@ -1,0 +1,44 @@
+# Eenmalige Job: maakt de tabel "bestellingen" aan en vult hem met testdata
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: seed
+  namespace: webshop
+spec:
+  backoffLimit: 4                 # maximaal 4 nieuwe pogingen bij een fout
+  ttlSecondsAfterFinished: 3600   # Job en pod na een uur automatisch opruimen
+  template:
+    metadata:
+      labels:
+        app: webshop-seed
+        tier: batch               # mag (na lab 06) bij de database
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: seed
+        image: postgres:16-alpine
+        envFrom:
+        - secretRef:
+            name: db
+        env:
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: db
+              key: POSTGRES_PASSWORD
+        command: ["sh", "-c"]
+        args:
+        - |
+          until pg_isready -h db -U "$POSTGRES_USER"; do echo "wacht op database..."; sleep 2; done
+          psql -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE IF NOT EXISTS bestellingen (
+            id         serial PRIMARY KEY,
+            product    text NOT NULL,
+            aantal     int  NOT NULL,
+            besteld_op timestamptz NOT NULL DEFAULT now()
+          );
+          INSERT INTO bestellingen (product, aantal)
+          SELECT (ARRAY['kubernetes-mok','helm-hoodie','pod-sokken','yaml-poster'])[1 + (i % 4)], 1 + (i % 3)
+          FROM generate_series(1, 25) AS i;
+          SELECT count(*) AS bestellingen_in_database FROM bestellingen;
+          SQL

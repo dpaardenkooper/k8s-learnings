@@ -1,0 +1,84 @@
+# PostgreSQL met een PersistentVolumeClaim (eindstand na lab 07)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: db
+  namespace: webshop
+type: Opaque
+stringData:
+  POSTGRES_USER: webshop
+  POSTGRES_PASSWORD: training-only-123
+  POSTGRES_DB: webshop
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: db-data
+  namespace: webshop
+spec:
+  accessModes:
+  - ReadWriteOnce
+  storageClassName: managed-csi
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: db
+  namespace: webshop
+  labels:
+    app: webshop-db
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate          # een RWO-disk kan maar aan één node tegelijk hangen
+  selector:
+    matchLabels:
+      app: webshop-db
+  template:
+    metadata:
+      labels:
+        app: webshop-db
+        tier: data
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:16-alpine
+        ports:
+        - containerPort: 5432
+          name: postgres
+        envFrom:
+        - secretRef:
+            name: db
+        env:
+        - name: PGDATA
+          value: /var/lib/postgresql/data/pgdata
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/postgresql/data
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+      volumes:
+      - name: data
+        persistentVolumeClaim:
+          claimName: db-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  namespace: webshop
+spec:
+  selector:
+    app: webshop-db
+  ports:
+  - name: postgres
+    port: 5432
+    targetPort: 5432

@@ -1,0 +1,5 @@
+# Webshop v2, aangeleverd door het ontwikkelteam. "Werkte bij mij!"
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: webshop-uc2

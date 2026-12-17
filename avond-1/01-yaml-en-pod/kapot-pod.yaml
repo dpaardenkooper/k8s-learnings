@@ -1,0 +1,18 @@
+# Deze pod-definitie bevat drie fouten. Vind ze voordat je hem toepast.
+apiVersion: v1
+kind: pod
+metadata:
+  name: api-test
+  namespace: webshop
+  labels:
+    app: webshop-api
+spec:
+  containers:
+  - name: api
+    image: ghcr.io/stefanprodan/podinfo:6.16.0
+    ports:
+    - containerPort: "9898"
+   resources:
+      requests:
+        cpu: 100m
+        memory: 64Mi

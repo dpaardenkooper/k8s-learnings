@@ -1,0 +1,67 @@
+# Webshop v2, aangeleverd door het ontwikkelteam. "Werkte bij mij!"
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: webshop-uc2
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: frontend-from-gateway
+  namespace: webshop-uc2
+spec:
+  podSelector:
+    matchLabels:
+      app: webshop-frontend
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: envoy-gateway-system
+    ports:
+    - port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-from-frontend
+  namespace: webshop-uc2
+spec:
+  podSelector:
+    matchLabels:
+      app: webshop-api
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: webshop-frontend
+    ports:
+    - port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-from-batch
+  namespace: webshop-uc2
+spec:
+  podSelector:
+    matchLabels:
+      app: webshop-db
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          tier: batch
+    ports:
+    - port: 5432

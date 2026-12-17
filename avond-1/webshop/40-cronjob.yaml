@@ -1,0 +1,39 @@
+# Nachtelijke rapportage: telt de bestellingen in de database
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: rapportage
+  namespace: webshop
+spec:
+  schedule: "0 2 * * *"           # elke nacht om 02:00
+  timeZone: "Europe/Amsterdam"    # ...of expliciet in Nederlandse tijd
+  concurrencyPolicy: Forbid       # nooit twee rapportages tegelijk
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            app: webshop-rapportage
+            tier: batch
+        spec:
+          restartPolicy: OnFailure
+          containers:
+          - name: rapport
+            image: postgres:16-alpine
+            envFrom:
+            - secretRef:
+                name: db
+            env:
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db
+                  key: POSTGRES_PASSWORD
+            command: ["sh", "-c"]
+            args:
+            - >
+              psql -h db -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+              -c "SELECT now() AS rapport, count(*) AS bestellingen, sum(aantal) AS artikelen FROM bestellingen;"

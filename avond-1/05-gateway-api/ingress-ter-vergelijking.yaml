@@ -1,0 +1,24 @@
+# TER VERGELIJKING, NIET TOEPASSEN.
+# Zo zag hetzelfde eruit met de "oude" Ingress-API en de NGINX Ingress Controller.
+# ingress-nginx is sinds maart 2026 met pensioen en krijgt geen security-updates meer,
+# maar je komt dit in bestaande omgevingen nog heel vaak tegen.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: webshop
+  namespace: webshop
+  annotations:
+    # Controller-specifieke instellingen gingen via annotations. Elke controller had andere.
+    nginx.ingress.kubernetes.io/proxy-body-size: "8m"
+spec:
+  ingressClassName: nginx        # vergelijk: gatewayClassName in de Gateway
+  rules:
+  - http:
+      paths:
+      - path: /
+        pathType: Prefix         # vergelijk: matches.path.type: PathPrefix
+        backend:
+          service:
+            name: frontend       # vergelijk: backendRefs in de HTTPRoute
+            port:
+              number: 80
